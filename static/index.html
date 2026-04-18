@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Streamer Receiver</title>
+</head>
+<body>
+    <h1>WebRTC Screen Stream</h1>
+    <video id="videoElement" autoplay playsinline controls style="max-width: 100%; border: 1px solid black;"></video>
+    <div>
+        <p>Target Latency: <span id="latencySpan">Waiting...</span> ms</p>
+    </div>
+    
+    <script>
+        const pc = new RTCPeerConnection({
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        });
+        
+        let ws = new WebSocket(`ws://${window.location.host}/ws`);
+        let dataChannel = null;
+
+        ws.onopen = async () => {
+            console.log("WebSocket connected. Exchanging SDP...");
+            
+            // Allow WebRTC to receive video
+            pc.addTransceiver('video', { direction: 'recvonly' });
+
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+
+            // Send offer over WebSocket
+            ws.send(JSON.stringify({
+                type: "offer",
+                sdp: pc.localDescription.sdp
+            }));
+        };
+
+        ws.onmessage = async (event) => {
+            const data = JSON.parse(event.data);
+            if (data.type === 'answer') {
+                console.log("Received Answer SDP");
+                await pc.setRemoteDescription(new RTCSessionDescription(data));
+            }
+        };
+
+        pc.ondatachannel = (event) => {
+            console.log("DataChannel received: ", event.channel.label);
+            if (event.channel.label === 'latency-channel') {
+                dataChannel = event.channel;
+                dataChannel.onmessage = (e) => {
+                    const serverTimestampMs = parseInt(e.data);
+                    const now = Date.now();
+                    const latency = now - serverTimestampMs;
+                    document.getElementById('latencySpan').innerText = latency;
+                };
+            }
+        };
+
+        pc.ontrack = (event) => {
+            console.log("Received remote track:", event.track);
+            const videoElement = document.getElementById('videoElement');
+            if (event.streams && event.streams[0]) {
+                videoElement.srcObject = event.streams[0];
+            } else {
+                let stream = new MediaStream();
+                stream.addTrack(event.track);
+                videoElement.srcObject = stream;
+            }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+            console.log("ICE Connection State:", pc.iceConnectionState);
+        };
+    </script>
+</body>
+</html>

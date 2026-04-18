@@ -1,0 +1,8 @@
+[env]
+PKG_CONFIG_PATH = "D:/Programs/gstreamer/1.0/msvc_x86_64/lib/pkgconfig" # replace with your gstreamer pkgconfig path
+
+[target.x86_64-pc-windows-msvc]
+runner = "cmd /c run.bat"
+rustflags = [
+    "-C", "link-arg=/LIBPATH:D:\\Programs\\gstreamer\\1.0\\msvc_x86_64\\lib"
+]
